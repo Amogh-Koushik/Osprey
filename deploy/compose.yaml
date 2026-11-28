@@ -1,0 +1,36 @@
+# Services for local development. `make up` starts the dev profile and waits for the health checks.
+name: osprey
+
+services:
+  postgres:
+    image: postgres:19.0-trixie
+    profiles: [dev]
+    environment:
+      POSTGRES_USER: osprey
+      POSTGRES_DB: osprey
+      POSTGRES_PASSWORD: ${OSPREY_POSTGRES_PASSWORD:?set OSPREY_POSTGRES_PASSWORD in .env}
+    # Bound to loopback so the database is never reachable from the local network.
+    ports: ["127.0.0.1:5432:5432"]
+    # Postgres 18 and later keep PGDATA under /var/lib/postgresql/<major>/docker, so the volume
+    # covers the parent and a major-version upgrade can use pg_upgrade --link.
+    volumes: [postgres-data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=osprey --dbname=osprey"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:9.2.1-trixie
+    profiles: [dev]
+    # Nothing durable lives only in Valkey, so persistence is off.
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

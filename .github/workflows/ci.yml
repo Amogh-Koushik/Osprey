@@ -1,0 +1,133 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same commit as builtin-baseline in engine/vcpkg.json, so CI builds the same dependency versions.
+  VCPKG_COMMIT: 9eec002df1cd109f8f104cd966a763daf9751489
+  GITLEAKS_VERSION: 8.30.1
+  SEMGREP_VERSION: 1.187.0
+
+jobs:
+  cpp:
+    name: cpp (${{ matrix.preset }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, asan, gcc]
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/../vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/../vcpkg-archives
+      CCACHE_DIR: ${{ github.workspace }}/../ccache
+      PRESET: ${{ matrix.preset }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install --yes ccache
+      - name: Fetch vcpkg at the pinned commit
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --quiet "$VCPKG_COMMIT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE" "$CCACHE_DIR"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+            ${{ env.CCACHE_DIR }}
+          key: cpp-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('engine/vcpkg.json') }}-${{ github.sha }}
+          restore-keys: cpp-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('engine/vcpkg.json') }}-
+      - name: Configure
+        working-directory: engine
+        run: cmake --preset "$PRESET"
+      - name: Build
+        working-directory: engine
+        run: cmake --build --preset "$PRESET"
+      - name: Test
+        working-directory: engine
+        run: ctest --preset "$PRESET"
+      - name: Format and clang-tidy
+        if: matrix.preset == 'debug'
+        run: |
+          git ls-files -- 'engine/*.cc' 'engine/*.h' | xargs clang-format-21 --dry-run --Werror
+          run-clang-tidy-21 -quiet -p build/debug 'engine/(src|tests)/'
+
+  python:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest
+
+  web:
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  services:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start Postgres and Valkey and wait for their health checks
+        run: make up
+      - name: Check both services answer
+        run: |
+          docker compose --env-file .env --file deploy/compose.yaml --profile dev exec -T postgres \
+            psql --username=osprey --dbname=osprey --tuples-only --command='select 1'
+          docker compose --env-file .env --file deploy/compose.yaml --profile dev exec -T valkey valkey-cli ping
+      - name: Stop
+        if: always()
+        run: make down
+
+  semgrep:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # A named ruleset with metrics off, because --config auto sends the repository URL to the registry.
+      - run: uvx --python 3.14 "semgrep==$SEMGREP_VERSION" scan --config p/default --metrics off --error
+
+  gitleaks:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks from its release, checked against the published checksum
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --remote-name "$base/$archive"
+          curl --fail --silent --show-error --location --retry 3 --remote-name "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " $archive\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum --check -
+          tar -xzf "$archive" gitleaks
+      - run: ./gitleaks git --redact --verbose .

@@ -1,0 +1,19 @@
+# Build output and runtime data
+build/
+var/
+dist/
+.cache/
+
+# Local configuration and secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Node
+node_modules/
