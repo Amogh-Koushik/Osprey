@@ -12,6 +12,9 @@ find_package(absl CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(benchmark CONFIG REQUIRED)
 find_package(utf8proc CONFIG REQUIRED)
+find_package(xxHash CONFIG REQUIRED)
+find_package(lz4 CONFIG REQUIRED)
+find_package(zstd CONFIG REQUIRED)
 # libstemmer installs a header and a static library but no CMake package.
 find_path(LIBSTEMMER_INCLUDE_DIR libstemmer.h REQUIRED)
 find_library(LIBSTEMMER_LIBRARY stemmer REQUIRED)
@@ -36,9 +39,10 @@ function(osprey_target_options target)
   endif()
 endfunction()
 
-add_library(osprey_base src/osprey/base/varint.cc)
+add_library(osprey_base src/osprey/base/varint.cc src/osprey/base/coding.cc src/osprey/base/arena.cc)
 target_include_directories(osprey_base PUBLIC src)
-target_link_libraries(osprey_base PUBLIC absl::status absl::statusor)
+# absl::check is public because header-only code built on this library (the skiplist) uses CHECK.
+target_link_libraries(osprey_base PUBLIC absl::check absl::status absl::statusor PRIVATE absl::bits)
 osprey_target_options(osprey_base)
 
 add_library(osprey_text src/osprey/text/analyzer.cc src/osprey/text/token_folder.cc)
@@ -47,10 +51,27 @@ target_link_libraries(osprey_text PUBLIC absl::flat_hash_set absl::status absl::
                       PRIVATE absl::check utf8proc::utf8proc ${LIBSTEMMER_LIBRARY})
 osprey_target_options(osprey_text)
 
+add_library(osprey_store src/osprey/store/mem_env.cc src/osprey/store/posix_env.cc
+                         src/osprey/store/fault_injection_env.cc src/osprey/store/write_batch.cc
+                         src/osprey/store/log_writer.cc src/osprey/store/log_reader.cc
+                         src/osprey/store/dbformat.cc src/osprey/store/memtable.cc
+                         src/osprey/store/block_builder.cc src/osprey/store/block.cc
+                         src/osprey/store/bloom.cc src/osprey/store/table_format.cc
+                         src/osprey/store/table_builder.cc src/osprey/store/table.cc
+                         src/osprey/store/block_cache.cc src/osprey/store/merging_iterator.cc
+                         src/osprey/store/version_edit.cc src/osprey/store/filename.cc
+                         src/osprey/store/version_set.cc)
+target_include_directories(osprey_store PUBLIC src)
+target_link_libraries(osprey_store PUBLIC osprey_base absl::status absl::statusor absl::synchronization
+                      absl::flat_hash_map absl::flat_hash_set PRIVATE absl::check absl::crc32c absl::strings
+                      xxHash::xxhash zstd::libzstd)
+osprey_target_options(osprey_store)
+
 enable_testing()
 include(GoogleTest)
 
-add_executable(osprey_base_test tests/base/varint_test.cc)
+add_executable(osprey_base_test tests/base/varint_test.cc tests/base/coding_test.cc
+                                tests/base/arena_test.cc)
 target_link_libraries(osprey_base_test PRIVATE osprey_base GTest::gtest_main)
 osprey_target_options(osprey_base_test)
 gtest_discover_tests(osprey_base_test)
@@ -70,3 +91,19 @@ if(OSPREY_BUILD_FUZZERS)
   osprey_target_options(osprey_analyzer_fuzzer)
   target_link_options(osprey_analyzer_fuzzer PRIVATE -fsanitize=fuzzer)
 endif()
+
+add_executable(osprey_store_test tests/store/env_test.cc tests/store/fault_injection_env_test.cc
+                                 tests/store/write_batch_test.cc tests/store/log_test.cc
+                                 tests/store/skiplist_test.cc tests/store/memtable_test.cc
+                                 tests/store/block_test.cc tests/store/bloom_test.cc
+                                 tests/store/table_test.cc tests/store/block_cache_test.cc
+                                 tests/store/merging_iterator_test.cc tests/store/version_edit_test.cc
+                                 tests/store/version_set_test.cc)
+target_link_libraries(osprey_store_test PRIVATE osprey_store GTest::gmock GTest::gtest_main)
+osprey_target_options(osprey_store_test)
+gtest_discover_tests(osprey_store_test)
+
+add_executable(osprey_compression_benchmark bench/compression_benchmark.cc)
+target_link_libraries(osprey_compression_benchmark PRIVATE osprey_store absl::check lz4::lz4 zstd::libzstd
+                      benchmark::benchmark_main)
+osprey_target_options(osprey_compression_benchmark)

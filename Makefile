@@ -14,7 +14,7 @@ COMPOSE := docker compose --env-file .env --file deploy/compose.yaml --profile d
 CLANG_FORMAT := clang-format-21
 CPP_SOURCES := git ls-files --cached --others --exclude-standard -- 'engine/*.cc' 'engine/*.h'
 
-.PHONY: setup build test lint fmt up down corpus eval-sets
+.PHONY: setup build test lint fmt up down corpus eval-sets popularity
 
 setup: .env
 	uv sync --locked
@@ -58,3 +58,6 @@ corpus:
 
 eval-sets:
 	uv run python -m osprey.eval prepare-nq
+
+popularity:
+	uv run python -m osprey.corpus popularity

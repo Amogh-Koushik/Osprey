@@ -60,6 +60,15 @@
         "VCPKG_TARGET_TRIPLET": "x64-linux-sanitize",
         "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
       }
+    },
+    {
+      "name": "tsan",
+      "inherits": "clang",
+      "cacheVariables": {
+        "OSPREY_SANITIZERS": "thread",
+        "VCPKG_TARGET_TRIPLET": "x64-linux-tsan",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
+      }
     }
   ],
   "buildPresets": [
@@ -82,6 +91,10 @@
     {
       "name": "fuzz",
       "configurePreset": "fuzz"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan"
     }
   ],
   "testPresets": [
@@ -112,6 +125,14 @@
       "name": "gcc",
       "inherits": "base",
       "configurePreset": "gcc"
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "configurePreset": "tsan",
+      "environment": {
+        "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1"
+      }
     }
   ]
 }

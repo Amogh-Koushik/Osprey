@@ -7,6 +7,9 @@
     "benchmark",
     "gtest",
     "libstemmer",
-    "utf8proc"
+    "lz4",
+    "utf8proc",
+    "xxhash",
+    "zstd"
   ]
 }
