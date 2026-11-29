@@ -1,0 +1,7 @@
+# Tier CI: synthetic Wikipedia-shaped articles generated from a seed, so CI needs no downloads.
+name: CI
+seed: 1
+source:
+  kind: synthetic
+  files: 4
+  articles_per_file: 2500

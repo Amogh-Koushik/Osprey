@@ -1,0 +1,30 @@
+# Tier S: 20,000 articles for fast development loops (DESIGN.md section 3).
+# The Hub files follow page-id order, so the sample is drawn from nine files spread evenly over
+# the id range (every fifth of 41): stratified by article age rather than uniform over all files.
+name: S
+seed: 20261128
+articles: 20000
+source:
+  kind: huggingface
+  dataset: wikimedia/wikipedia
+  snapshot: 20231101.en
+  base_url: https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main
+  files:
+    - name: train-00000-of-00041.parquet
+      sha256: 382e7f6f09e488b24793a7f7cfc659879d5a22da2cf2efec6491665f0c019677
+    - name: train-00005-of-00041.parquet
+      sha256: 220d31bb222ba2d449c845733622a6a2b7a89db3e28b24bfcb3a9bb3e52c6c8d
+    - name: train-00010-of-00041.parquet
+      sha256: cd8b4e9ee2506ba5f47d552c56e2a7569402a6814d9fa171c0e995e56859e51b
+    - name: train-00015-of-00041.parquet
+      sha256: 1d11ff44d5579dbb9e1976330cdf70ec8b04a7a5dfe4113916b71551fb3cf715
+    - name: train-00020-of-00041.parquet
+      sha256: 79ee06627f4ba2fec056fcd23c077a29238bbcbacc3187e8d1a0b47e663e9c7a
+    - name: train-00025-of-00041.parquet
+      sha256: fed7d34add9b161745dd2677ff3c5f782a471f433bae80c59933e9b68225be93
+    - name: train-00030-of-00041.parquet
+      sha256: 1de329963a4aaed0c40d820a564487dc98ef113c8ca6b88b11d495d6a4b98774
+    - name: train-00035-of-00041.parquet
+      sha256: 460ab2f5a2da091e310d0f86c461a73f22b189f22ac7115e4708a5da9baf4d1c
+    - name: train-00040-of-00041.parquet
+      sha256: fed6addb1da9364fcf42c6953539eecc21bbc2cf3cd33743684e6872ce6c468a
