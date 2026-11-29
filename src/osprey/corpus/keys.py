@@ -8,7 +8,7 @@ class KeyRangeError(ValueError):
 
 def passage_key(page_id: int, ordinal: int) -> int:
     # The ordinal takes the low 16 bits and the page id the next 32; bit 63 stays clear because
-    # crawled documents set it (DESIGN.md section 5.2).
+    # crawled documents set it.
     if not 0 <= page_id <= MAX_PAGE_ID:
         raise KeyRangeError(f"page id {page_id} does not fit in 32 bits")
     if not 0 <= ordinal <= MAX_ORDINAL:

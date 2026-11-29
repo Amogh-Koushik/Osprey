@@ -63,7 +63,8 @@ absl::StatusOr<BlockHandle> TableBuilder::WriteBlock(std::string_view contents, 
     compressed.resize(ZSTD_compressBound(contents.size()));
     const size_t size = ZSTD_compress(compressed.data(), compressed.size(), contents.data(),
                                       contents.size(), options_.zstd_level);
-    // Store raw unless compression saves at least an eighth (decision 0084).
+    // Store raw unless compression saves at least an eighth, so reads of nearly incompressible
+    // blocks skip the decompression cost.
     if (ZSTD_isError(size) == 0U && size < contents.size() - (contents.size() / 8)) {
       compressed.resize(size);
       stored = compressed;

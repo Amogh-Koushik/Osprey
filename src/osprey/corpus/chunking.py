@@ -5,7 +5,7 @@ from osprey.corpus.sentences import split_sentences
 from osprey.corpus.structure import Section
 
 # A passage closes before passing MAX_WORDS once it has at least CLOSE_AT_WORDS, so passages land
-# near 100 words; see the chunking decision in the engineering notes of the corpus.
+# near 100 words, a common passage size for dense retrievers trained on Wikipedia.
 MAX_WORDS = 120
 CLOSE_AT_WORDS = 80
 LONG_SENTENCE_WORDS = 150

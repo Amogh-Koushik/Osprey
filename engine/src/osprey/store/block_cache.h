@@ -18,7 +18,7 @@ namespace osprey::store {
 
 // A sharded LRU cache of uncompressed blocks, charged by block size. Values are shared, so a block
 // evicted while a reader uses it lives until the reader lets go. Thread-safe; each shard has its
-// own lock (decision 0087).
+// own lock, so readers of different blocks rarely wait for each other.
 class BlockCache {
  public:
   struct Key {

@@ -1,4 +1,4 @@
-# Tier S: 20,000 articles for fast development loops (DESIGN.md section 3).
+# Tier S: 20,000 articles for fast development loops.
 # The Hub files follow page-id order, so the sample is drawn from nine files spread evenly over
 # the id range (every fifth of 41): stratified by article age rather than uniform over all files.
 name: S

@@ -17,7 +17,7 @@ using SequenceNumber = uint64_t;
 inline constexpr SequenceNumber kMaxSequenceNumber = (uint64_t{1} << 56) - 1;
 inline constexpr size_t kTagBytes = 8;
 
-// An internal key is the user key followed by the tag, big-endian (decision 0071). Versions of
+// An internal key is the user key followed by the tag, big-endian. Versions of
 // one user key sort newest first, so a seek for (key, snapshot) lands on the newest version the
 // snapshot can see.
 struct ParsedInternalKey {

@@ -8,7 +8,8 @@
 
 namespace osprey::store {
 
-// XXH3-64 of `key`, the hash every filter on disk is built with (decision 0081).
+// XXH3-64 of `key`, the hash every filter on disk is built with; changing it would make every
+// existing filter answer wrongly.
 [[nodiscard]] uint64_t FilterHash(std::string_view key);
 
 // Collects user keys and builds one Bloom filter: the bit array, then one byte holding the

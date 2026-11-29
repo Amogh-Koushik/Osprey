@@ -26,7 +26,7 @@ struct FileMetaData {
   friend bool operator==(const FileMetaData&, const FileMetaData&) = default;
 };
 
-// A change to the set of table files and counters, appended to the manifest (decision 0092).
+// A change to the set of table files and counters, appended to the manifest.
 struct VersionEdit {
   std::optional<uint64_t> log_number;
   std::optional<uint64_t> next_file_number;
