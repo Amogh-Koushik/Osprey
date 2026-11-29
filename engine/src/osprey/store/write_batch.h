@@ -21,6 +21,9 @@ enum class ValueType : uint8_t { kDeletion = 0, kValue = 1 };
 // record is set by the database when the batch is written. Not thread-safe.
 class WriteBatch {
  public:
+  // Sequence number (8 bytes) and record count (4 bytes) before the records.
+  static constexpr size_t kHeaderBytes = 12;
+
   WriteBatch();
 
   void Put(std::string_view key, std::string_view value);
@@ -42,8 +45,6 @@ class WriteBatch {
   [[nodiscard]] absl::Status ForEach(Visitor visit) const;
 
  private:
-  static constexpr size_t kHeaderBytes = 12;
-
   void SetCount(uint32_t count);
 
   std::string rep_;

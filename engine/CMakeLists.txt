@@ -60,7 +60,8 @@ add_library(osprey_store src/osprey/store/mem_env.cc src/osprey/store/posix_env.
                          src/osprey/store/table_builder.cc src/osprey/store/table.cc
                          src/osprey/store/block_cache.cc src/osprey/store/merging_iterator.cc
                          src/osprey/store/version_edit.cc src/osprey/store/filename.cc
-                         src/osprey/store/version_set.cc)
+                         src/osprey/store/version_set.cc src/osprey/store/table_cache.cc
+                         src/osprey/store/db_iterator.cc src/osprey/store/db.cc)
 target_include_directories(osprey_store PUBLIC src)
 target_link_libraries(osprey_store PUBLIC osprey_base absl::status absl::statusor absl::synchronization
                       absl::flat_hash_map absl::flat_hash_set PRIVATE absl::check absl::crc32c absl::strings
@@ -98,7 +99,7 @@ add_executable(osprey_store_test tests/store/env_test.cc tests/store/fault_injec
                                  tests/store/block_test.cc tests/store/bloom_test.cc
                                  tests/store/table_test.cc tests/store/block_cache_test.cc
                                  tests/store/merging_iterator_test.cc tests/store/version_edit_test.cc
-                                 tests/store/version_set_test.cc)
+                                 tests/store/version_set_test.cc tests/store/db_test.cc)
 target_link_libraries(osprey_store_test PRIVATE osprey_store GTest::gmock GTest::gtest_main)
 osprey_target_options(osprey_store_test)
 gtest_discover_tests(osprey_store_test)
