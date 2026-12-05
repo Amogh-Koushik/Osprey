@@ -7,7 +7,7 @@ from typing import ClassVar
 
 import pytest
 
-from osprey.corpus.download import ChecksumError, download
+from osprey.corpus.download import ChecksumError, DownloadError, download
 
 PAYLOAD = bytes(range(256)) * 400
 PAYLOAD_SHA256 = hashlib.sha256(PAYLOAD).hexdigest()
@@ -87,3 +87,13 @@ def test_without_a_published_checksum_returns_the_hash_of_what_it_downloaded(
 ) -> None:
     assert download(server, tmp_path / "file.bin", None) == PAYLOAD_SHA256
     assert (tmp_path / "file.bin").read_bytes() == PAYLOAD
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["file:///etc/passwd", "http://example.org/file.bin", "ftp://example.org/file.bin"],
+)
+def test_only_https_or_loopback_http_urls_are_fetched(url: str, tmp_path: Path) -> None:
+    with pytest.raises(DownloadError, match="refusing"):
+        download(url, tmp_path / "file.bin", None)
+    assert not (tmp_path / "file.bin").exists()

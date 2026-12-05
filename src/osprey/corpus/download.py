@@ -1,5 +1,6 @@
 import hashlib
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -23,14 +24,27 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+# Plain HTTP only to this machine, for tests; urllib would otherwise also open file:// paths.
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _check_url(url: str) -> None:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in _LOOPBACK_HOSTS):
+        return
+    raise DownloadError(f"{url}: refusing a URL that is not https")
+
+
 def _fetch(url: str, partial: Path, timeout_s: float) -> None:
     offset = partial.stat().st_size if partial.exists() else 0
     headers = {"User-Agent": _USER_AGENT}
     if offset:
         headers["Range"] = f"bytes={offset}-"
-    request = urllib.request.Request(url, headers=headers)  # noqa: S310 (callers pass https URLs from tier configs)
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310 (_check_url allows only https)
     try:
-        with urllib.request.urlopen(request, timeout=timeout_s) as response:  # noqa: S310
+        # _check_url has limited the scheme; semgrep's dynamic-URL rule cannot see that.
+        # nosemgrep
+        with urllib.request.urlopen(request, timeout=timeout_s) as response:  # noqa: S310 (checked above)
             if offset and response.status == 200:
                 # The server ignored the range, so the body starts at byte 0.
                 offset = 0
@@ -52,6 +66,7 @@ def download(url: str, destination: Path, sha256: str | None, timeout_s: float =
     When the publisher provides a checksum, a mismatch raises ChecksumError; when it does not
     (sha256 is None), the returned hash is what callers record to detect later changes.
     """
+    _check_url(url)
     if destination.exists():
         actual = sha256_of(destination)
         if sha256 is not None and actual != sha256:
