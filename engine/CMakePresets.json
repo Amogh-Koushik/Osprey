@@ -51,6 +51,14 @@
       }
     },
     {
+      "name": "release-leveldb",
+      "inherits": "release",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_FEATURES": "leveldb-bench",
+        "OSPREY_BUILD_LEVELDB_BENCH": "ON"
+      }
+    },
+    {
       "name": "fuzz",
       "inherits": "clang",
       "cacheVariables": {
@@ -68,6 +76,14 @@
         "OSPREY_SANITIZERS": "thread",
         "VCPKG_TARGET_TRIPLET": "x64-linux-tsan",
         "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
+      }
+    },
+    {
+      "name": "release-io",
+      "inherits": "release",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_FEATURES": "io-bench",
+        "OSPREY_BUILD_IO_BENCH": "ON"
       }
     }
   ],
@@ -89,12 +105,20 @@
       "configurePreset": "release"
     },
     {
+      "name": "release-leveldb",
+      "configurePreset": "release-leveldb"
+    },
+    {
       "name": "fuzz",
       "configurePreset": "fuzz"
     },
     {
       "name": "tsan",
       "configurePreset": "tsan"
+    },
+    {
+      "name": "release-io",
+      "configurePreset": "release-io"
     }
   ],
   "testPresets": [

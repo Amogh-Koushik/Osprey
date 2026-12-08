@@ -11,6 +11,9 @@ Osprey is licensed under Apache-2.0. It uses the following software, each under 
 | [Snowball libstemmer](https://snowballstem.org) | 3.0.1 (vcpkg port 2025.3.0.1) | BSD-3-Clause | English (Porter2) stemming |
 | [zstd](https://github.com/facebook/zstd) | 1.5.7 | BSD-3-Clause (dual-licensed with GPL-2.0; used under BSD) | store block compression |
 | [xxHash](https://github.com/Cyan4973/xxHash) | 0.8.4 | BSD-2-Clause | Bloom filter hashing |
+| [LZ4](https://github.com/lz4/lz4) | 1.10.0 | BSD-2-Clause | compression benchmark only |
+| [LevelDB](https://github.com/google/leveldb) | 2026-03-11 (commit 7ee830d) | BSD-3-Clause | comparison benchmark only, built with the `release-leveldb` preset |
+| [Snappy](https://github.com/google/snappy) | 1.2.2 | BSD-3-Clause | LevelDB's compression in the comparison benchmark |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | BSD-3-Clause | unit tests only |
 | [Google Benchmark](https://github.com/google/benchmark) | 1.9.5 | Apache-2.0 | benchmarks only |
 

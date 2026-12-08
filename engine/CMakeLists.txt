@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(OSPREY_SANITIZERS "" CACHE STRING "Comma-separated -fsanitize= list for our targets, empty for none")
 option(OSPREY_BUILD_FUZZERS "Build libFuzzer targets; requires Clang" OFF)
+option(OSPREY_BUILD_LEVELDB_BENCH "Build the benchmark that compares against LevelDB" OFF)
+option(OSPREY_BUILD_IO_BENCH "Build the read-path benchmark that includes io_uring" OFF)
 
 find_package(absl CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
@@ -131,3 +133,40 @@ add_executable(osprey_compression_benchmark bench/compression_benchmark.cc)
 target_link_libraries(osprey_compression_benchmark PRIVATE osprey_store absl::check lz4::lz4 zstd::libzstd
                       benchmark::benchmark_main)
 osprey_target_options(osprey_compression_benchmark)
+
+add_executable(osprey_db_bench bench/db_bench.cc bench/osprey_store.cc bench/engines_osprey.cc)
+target_link_libraries(osprey_db_bench PRIVATE osprey_store absl::check absl::flags absl::flags_parse
+                      absl::str_format absl::strings)
+osprey_target_options(osprey_db_bench)
+
+add_executable(osprey_store_read_benchmark bench/store_read_benchmark.cc)
+target_link_libraries(osprey_store_read_benchmark PRIVATE osprey_store absl::check absl::flags
+                                                          absl::flags_parse absl::str_format)
+osprey_target_options(osprey_store_read_benchmark)
+
+# The same benchmark with LevelDB linked in for comparison; LevelDB is fetched only when the
+# leveldb-bench vcpkg feature is on.
+if(OSPREY_BUILD_LEVELDB_BENCH)
+  find_package(leveldb CONFIG REQUIRED)
+  add_executable(osprey_compare_bench bench/db_bench.cc bench/osprey_store.cc bench/leveldb_store.cc
+                                      bench/engines_compare.cc)
+  target_link_libraries(osprey_compare_bench PRIVATE osprey_store leveldb::leveldb absl::check
+                        absl::flags absl::flags_parse absl::str_format absl::strings)
+  osprey_target_options(osprey_compare_bench)
+  # LevelDB is built without RTTI, so classes derived from its interfaces must be too, or they
+  # need type information LevelDB never emitted.
+  set_source_files_properties(bench/leveldb_store.cc TARGET_DIRECTORY osprey_compare_bench
+                              PROPERTIES COMPILE_OPTIONS -fno-rtti)
+endif()
+
+# mmap, pread and io_uring compared on random reads; liburing is fetched only with the io-bench
+# vcpkg feature and installs a library and a header but no CMake package.
+if(OSPREY_BUILD_IO_BENCH)
+  find_path(LIBURING_INCLUDE_DIR liburing.h REQUIRED)
+  find_library(LIBURING_LIBRARY uring REQUIRED)
+  add_executable(osprey_io_benchmark bench/io_benchmark.cc)
+  target_include_directories(osprey_io_benchmark PRIVATE ${LIBURING_INCLUDE_DIR})
+  target_link_libraries(osprey_io_benchmark PRIVATE ${LIBURING_LIBRARY} absl::check absl::flags
+                        absl::flags_parse absl::str_format absl::strings)
+  osprey_target_options(osprey_io_benchmark)
+endif()

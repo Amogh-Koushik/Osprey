@@ -11,5 +11,27 @@
     "utf8proc",
     "xxhash",
     "zstd"
-  ]
+  ],
+  "features": {
+    "leveldb-bench": {
+      "description": "LevelDB, linked only into the comparison benchmark",
+      "dependencies": [
+        {
+          "name": "leveldb",
+          "features": [
+            "snappy"
+          ]
+        }
+      ]
+    },
+    "io-bench": {
+      "description": "liburing, linked only into the I/O benchmark",
+      "dependencies": [
+        {
+          "name": "liburing",
+          "platform": "linux"
+        }
+      ]
+    }
+  }
 }
