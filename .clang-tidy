@@ -26,6 +26,9 @@ Checks: >
 WarningsAsErrors: '*'
 HeaderFilterRegex: 'engine/(src|tests)/.*'
 CheckOptions:
+  # Asio defines its functions in impl/ and detail/ headers that include-cleaner cannot map to
+  # the public header a user includes; osprey/rpc/asio.h must be included for its side effect.
+  misc-include-cleaner.IgnoreHeaders: 'asio/.*;asio\.hpp;osprey/rpc/asio\.h'
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
@@ -39,6 +42,10 @@ CheckOptions:
   readability-identifier-naming.PrivateMemberSuffix: _
   readability-identifier-naming.ProtectedMemberCase: lower_case
   readability-identifier-naming.ProtectedMemberSuffix: _
+  readability-identifier-naming.ClassMemberCase: lower_case
+  readability-identifier-naming.ClassMemberSuffix: _
+  readability-identifier-naming.ValueTemplateParameterCase: CamelCase
+  readability-identifier-naming.ValueTemplateParameterPrefix: k
   readability-identifier-naming.ConstexprVariableCase: CamelCase
   readability-identifier-naming.ConstexprVariablePrefix: k
   readability-identifier-naming.GlobalConstantCase: CamelCase

@@ -154,6 +154,35 @@ TEST_F(DbTest, TheIteratorShowsNewestValuesSkipsDeletionsAndRunsBackward) {
   EXPECT_EQ(it->Key(), expected.lower_bound("k1200")->first);
 }
 
+TEST_F(DbTest, OpeningWithATableMissingIsDataLossNotMissingKeys) {
+  {
+    std::unique_ptr<Db> db = Open(Options(size_t{8} << 10));
+    for (int i = 0; i < 2000; ++i) {
+      ASSERT_TRUE(db->Put(WriteOptions{}, "k" + std::to_string(i), std::string(40, 'v')).ok());
+    }
+    ASSERT_TRUE(db->WaitForIdle().ok());
+  }
+  absl::StatusOr<std::vector<std::string>> names = base_.GetChildren("/data/db");
+  ASSERT_TRUE(names.ok());
+  bool removed = false;
+  for (const std::string& name : *names) {
+    if (!removed && name.ends_with(".sst")) {
+      ASSERT_TRUE(base_.RemoveFile("/data/db/" + name).ok());
+      removed = true;
+    }
+  }
+  ASSERT_TRUE(removed);
+  EXPECT_EQ(Db::Open(Options(), "/data/db").status().code(), absl::StatusCode::kDataLoss);
+}
+
+TEST_F(DbTest, OpeningWithNothingToReplayAddsNoTable) {
+  for (int open = 0; open < 3; ++open) {
+    std::unique_ptr<Db> db = Open(Options());
+    ASSERT_NE(db, nullptr);
+    EXPECT_EQ(db->NumFilesAtLevel(0), 0) << "open " << open;
+  }
+}
+
 TEST_F(DbTest, ABatchIsAppliedAtomically) {
   std::unique_ptr<Db> db = Open(Options());
   WriteBatch batch;
@@ -205,6 +234,8 @@ TEST_F(DbTest, SyncedWritesSurviveACrash) {
     }
     env_.SimulateCrash();
   }
+  // The dead Db is gone; the machine comes back up.
+  env_.Reboot();
   std::unique_ptr<Db> db = Open(Options(size_t{16} << 10));
   ASSERT_NE(db, nullptr);
   for (const auto& [key, value] : synced) {

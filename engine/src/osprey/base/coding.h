@@ -2,6 +2,7 @@
 #define OSPREY_BASE_CODING_H_
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -13,8 +14,17 @@ namespace osprey {
 // encoding is a plain copy.
 void AppendFixed32(uint32_t value, std::string& out);
 void AppendFixed64(uint64_t value, std::string& out);
-uint32_t DecodeFixed32(const char* bytes);
-uint64_t DecodeFixed64(const char* bytes);
+// Inline: block readers call these for every restart point they look at.
+inline uint32_t DecodeFixed32(const char* bytes) {
+  uint32_t value = 0;
+  std::memcpy(&value, bytes, sizeof(value));
+  return value;
+}
+inline uint64_t DecodeFixed64(const char* bytes) {
+  uint64_t value = 0;
+  std::memcpy(&value, bytes, sizeof(value));
+  return value;
+}
 
 // Big-endian, so that encoded integers sort as bytes in numeric order (keys and key tags).
 void AppendBigEndian64(uint64_t value, std::string& out);

@@ -37,13 +37,14 @@ class LogTest : public testing::Test {
     std::vector<std::string> records;
     uint64_t valid_end;
     bool torn;
+    bool damaged;
   };
 
   ReadResult ReadAll() {
     absl::StatusOr<std::unique_ptr<SequentialFile>> file = env_.NewSequentialFile(log_path_);
     EXPECT_TRUE(file.ok());
     LogReader reader(*std::move(file));
-    ReadResult result{.records = {}, .valid_end = 0, .torn = false};
+    ReadResult result{.records = {}, .valid_end = 0, .torn = false, .damaged = false};
     while (true) {
       absl::StatusOr<std::optional<std::string>> record = reader.ReadRecord();
       EXPECT_TRUE(record.ok()) << record.status();
@@ -54,7 +55,22 @@ class LogTest : public testing::Test {
     }
     result.valid_end = reader.ValidEndOffset();
     result.torn = reader.TailWasTorn();
+    result.damaged = reader.FoundDamage();
     return result;
+  }
+
+  // Replaces the log with `edit` applied to its bytes.
+  template <typename Edit>
+  void Rewrite(Edit edit) {
+    const uint64_t size = *env_.GetFileSize(log_path_);
+    absl::StatusOr<std::unique_ptr<RandomAccessFile>> in = env_.NewRandomAccessFile(log_path_);
+    ASSERT_TRUE(in.ok());
+    std::string bytes(size, '\0');
+    bytes = std::string(*(*in)->Read(0, size, bytes.data()));
+    edit(bytes);
+    absl::StatusOr<std::unique_ptr<WritableFile>> out = env_.NewWritableFile(log_path_);
+    ASSERT_TRUE(out.ok());
+    ASSERT_TRUE((*out)->Append(bytes).ok());
   }
 
   const std::string log_path_ = "/db/000001.log";
@@ -112,6 +128,42 @@ TEST_F(LogTest, AnImpossibleLengthIsTreatedAsDamageWithoutAllocatingIt) {
   EXPECT_TRUE(read.records.empty());
   EXPECT_EQ(read.valid_end, 0U);
   EXPECT_TRUE(read.torn);
+}
+
+TEST_F(LogTest, AFlippedByteInsideTheLogIsDamageNotATornTail) {
+  const std::vector<uint64_t> ends = Write({"first", "second record", "third"});
+  Rewrite([&](std::string& bytes) { bytes[ends[0] + 12] ^= 0x20; });
+  const ReadResult read = ReadAll();
+  EXPECT_EQ(read.records, std::vector<std::string>{"first"});
+  EXPECT_EQ(read.valid_end, ends[0]);
+  EXPECT_TRUE(read.torn);
+  EXPECT_TRUE(read.damaged);
+}
+
+TEST_F(LogTest, AFlippedByteInTheLastRecordIsDamage) {
+  const std::vector<uint64_t> ends = Write({"first", "last record"});
+  Rewrite([&](std::string& bytes) { bytes[ends[1] - 1] ^= 0x01; });
+  const ReadResult read = ReadAll();
+  EXPECT_EQ(read.records, std::vector<std::string>{"first"});
+  EXPECT_TRUE(read.damaged);
+}
+
+TEST_F(LogTest, ALastRecordCutShortIsTornButNotDamaged) {
+  const std::vector<uint64_t> ends = Write({"first", "a record cut short by a crash"});
+  Rewrite([&](std::string& bytes) { bytes.resize(ends[1] - 5); });
+  const ReadResult read = ReadAll();
+  EXPECT_EQ(read.records, std::vector<std::string>{"first"});
+  EXPECT_TRUE(read.torn);
+  EXPECT_FALSE(read.damaged);
+}
+
+TEST_F(LogTest, ZeroBytesAfterTheLastRecordAreTornButNotDamaged) {
+  Write({"first", "second"});
+  Rewrite([](std::string& bytes) { bytes.append(4096, '\0'); });
+  const ReadResult read = ReadAll();
+  EXPECT_EQ(read.records, (std::vector<std::string>{"first", "second"}));
+  EXPECT_TRUE(read.torn);
+  EXPECT_FALSE(read.damaged);
 }
 
 }  // namespace

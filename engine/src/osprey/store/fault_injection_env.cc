@@ -103,6 +103,9 @@ absl::StatusOr<std::unique_ptr<RandomAccessFile>> FaultInjectionEnv::NewRandomAc
 
 absl::StatusOr<std::unique_ptr<WritableFile>> FaultInjectionEnv::NewWritableFile(
     const std::string& path) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   const bool existed = base_->FileExists(path);
   {
     const absl::MutexLock lock(mutex_);
@@ -117,6 +120,9 @@ absl::StatusOr<std::unique_ptr<WritableFile>> FaultInjectionEnv::NewWritableFile
 
 absl::StatusOr<std::unique_ptr<WritableFile>> FaultInjectionEnv::NewAppendableFile(
     const std::string& path) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   const bool existed = base_->FileExists(path);
   const uint64_t size = existed ? base_->GetFileSize(path).value_or(0) : 0;
   {
@@ -161,6 +167,9 @@ void FaultInjectionEnv::Restore(const std::string& path, const std::string& cont
 }
 
 absl::Status FaultInjectionEnv::RemoveFile(const std::string& path) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   std::optional<std::string> contents = ReadContents(path);
   absl::Status status = base_->RemoveFile(path);
   if (!status.ok()) {
@@ -184,6 +193,9 @@ absl::Status FaultInjectionEnv::RemoveFile(const std::string& path) {
 }
 
 absl::Status FaultInjectionEnv::RenameFile(const std::string& from, const std::string& to) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   std::optional<std::string> replaced = ReadContents(to);
   absl::Status status = base_->RenameFile(from, to);
   if (!status.ok()) {
@@ -209,6 +221,9 @@ absl::Status FaultInjectionEnv::RenameFile(const std::string& from, const std::s
 }
 
 absl::Status FaultInjectionEnv::LinkFile(const std::string& from, const std::string& to) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   absl::Status status = base_->LinkFile(from, to);
   if (!status.ok()) {
     return status;
@@ -219,6 +234,9 @@ absl::Status FaultInjectionEnv::LinkFile(const std::string& from, const std::str
 }
 
 absl::Status FaultInjectionEnv::TruncateFile(const std::string& path, uint64_t size) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   absl::Status status = base_->TruncateFile(path, size);
   if (!status.ok()) {
     return status;
@@ -230,9 +248,17 @@ absl::Status FaultInjectionEnv::TruncateFile(const std::string& path, uint64_t s
   return absl::OkStatus();
 }
 
-absl::Status FaultInjectionEnv::CreateDir(const std::string& dir) { return base_->CreateDir(dir); }
+absl::Status FaultInjectionEnv::CreateDir(const std::string& dir) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
+  return base_->CreateDir(dir);
+}
 
 absl::Status FaultInjectionEnv::SyncDir(const std::string& dir) {
+  if (absl::Status status = RefuseIfCrashed(); !status.ok()) {
+    return status;
+  }
   absl::Status status = base_->SyncDir(dir);
   if (!status.ok()) {
     return status;
@@ -250,9 +276,23 @@ absl::StatusOr<std::unique_ptr<FileLock>> FaultInjectionEnv::LockFile(const std:
   return base_->LockFile(path);
 }
 
+absl::Status FaultInjectionEnv::RefuseIfCrashed() {
+  const absl::MutexLock lock(mutex_);
+  if (crashed_) {
+    return absl::UnavailableError("simulated crash: no disk changes until Reboot");
+  }
+  return absl::OkStatus();
+}
+
+void FaultInjectionEnv::Reboot() {
+  const absl::MutexLock lock(mutex_);
+  crashed_ = false;
+}
+
 void FaultInjectionEnv::SimulateCrash() {
   const absl::MutexLock lock(mutex_);
   ++generation_;
+  crashed_ = true;
   for (const auto& [path, synced] : synced_sizes_) {
     if (base_->FileExists(path)) {
       CHECK_OK(base_->TruncateFile(path, synced));

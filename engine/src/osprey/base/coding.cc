@@ -2,7 +2,6 @@
 
 #include <bit>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -22,18 +21,6 @@ void AppendFixed32(uint32_t value, std::string& out) {
 
 void AppendFixed64(uint64_t value, std::string& out) {
   out.append(reinterpret_cast<const char*>(&value), sizeof(value));
-}
-
-uint32_t DecodeFixed32(const char* bytes) {
-  uint32_t value = 0;
-  std::memcpy(&value, bytes, sizeof(value));
-  return value;
-}
-
-uint64_t DecodeFixed64(const char* bytes) {
-  uint64_t value = 0;
-  std::memcpy(&value, bytes, sizeof(value));
-  return value;
 }
 
 void AppendBigEndian64(uint64_t value, std::string& out) {

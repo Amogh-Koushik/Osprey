@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
@@ -94,6 +95,31 @@ TEST(VarintTest, RejectsATenthByteThatOverflowsSixtyFourBits) {
   // in a uint64_t.
   std::string_view input("\xff\xff\xff\xff\xff\xff\xff\xff\xff\x02", 10);
   EXPECT_EQ(ConsumeVarint64(input).status().code(), absl::StatusCode::kDataLoss);
+}
+
+// The fast decoder used by block parsing must agree with ConsumeVarint64 on every input: the
+// same value and the same bytes consumed, or no value and the input untouched.
+TEST(VarintTest, TryConsumeAgreesWithConsumeOnRandomAndDamagedInputs) {
+  std::mt19937_64 random(77);
+  for (int trial = 0; trial < 200000; ++trial) {
+    std::string bytes;
+    if (trial % 3 == 0) {
+      AppendVarint64(random() >> (random() % 64), bytes);
+    }
+    const size_t extra = random() % 12;
+    for (size_t i = 0; i < extra; ++i) {
+      bytes.push_back(static_cast<char>(random() % 4 == 0 ? 0xff : random()));
+    }
+    std::string_view slow(bytes);
+    std::string_view fast(bytes);
+    const absl::StatusOr<uint64_t> expected = ConsumeVarint64(slow);
+    const std::optional<uint64_t> actual = TryConsumeVarint64(fast);
+    ASSERT_EQ(actual.has_value(), expected.ok()) << trial;
+    if (expected.ok() && actual.has_value()) {
+      ASSERT_EQ(*actual, *expected) << trial;
+    }
+    ASSERT_EQ(fast.size(), slow.size()) << trial;
+  }
 }
 
 }  // namespace

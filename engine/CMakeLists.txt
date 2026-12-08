@@ -21,6 +21,17 @@ find_library(LIBSTEMMER_LIBRARY stemmer REQUIRED)
 
 # Warnings are errors and exceptions are off on every target we compile; dependencies keep their
 # own flags. The no-exceptions rule is enforced by the compiler rather than by review.
+# Sanitizers change how some headers lay out their types (protobuf adds a member to every message
+# under ThreadSanitizer), so every target that shares those types needs the same flags, including
+# the generated code, which gets these but not our warning flags.
+function(osprey_sanitizer_options target)
+  if(OSPREY_SANITIZERS)
+    target_compile_options(${target} PRIVATE -fsanitize=${OSPREY_SANITIZERS} -fno-omit-frame-pointer
+                                             -fno-sanitize-recover=all)
+    target_link_options(${target} PRIVATE -fsanitize=${OSPREY_SANITIZERS})
+  endif()
+endfunction()
+
 function(osprey_target_options target)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -28,11 +39,7 @@ function(osprey_target_options target)
     # -Wpedantic reports them as an extension even though Clang is the compiler that defines them.
     target_compile_options(${target} PRIVATE -Wno-nullability-extension)
   endif()
-  if(OSPREY_SANITIZERS)
-    target_compile_options(${target} PRIVATE -fsanitize=${OSPREY_SANITIZERS} -fno-omit-frame-pointer
-                                             -fno-sanitize-recover=all)
-    target_link_options(${target} PRIVATE -fsanitize=${OSPREY_SANITIZERS})
-  endif()
+  osprey_sanitizer_options(${target})
   if(OSPREY_BUILD_FUZZERS)
     # Coverage instrumentation lets libFuzzer see which branches an input reaches.
     target_compile_options(${target} PRIVATE -fsanitize=fuzzer-no-link)
@@ -61,11 +68,12 @@ add_library(osprey_store src/osprey/store/mem_env.cc src/osprey/store/posix_env.
                          src/osprey/store/block_cache.cc src/osprey/store/merging_iterator.cc
                          src/osprey/store/version_edit.cc src/osprey/store/filename.cc
                          src/osprey/store/version_set.cc src/osprey/store/table_cache.cc
-                         src/osprey/store/db_iterator.cc src/osprey/store/db.cc)
+                         src/osprey/store/db_iterator.cc src/osprey/store/db.cc
+                         src/osprey/store/compaction.cc src/osprey/store/level_iterator.cc)
 target_include_directories(osprey_store PUBLIC src)
 target_link_libraries(osprey_store PUBLIC osprey_base absl::status absl::statusor absl::synchronization
                       absl::flat_hash_map absl::flat_hash_set PRIVATE absl::check absl::crc32c absl::strings
-                      xxHash::xxhash zstd::libzstd)
+                      absl::time xxHash::xxhash zstd::libzstd)
 osprey_target_options(osprey_store)
 
 enable_testing()
@@ -91,6 +99,18 @@ if(OSPREY_BUILD_FUZZERS)
   target_link_libraries(osprey_analyzer_fuzzer PRIVATE osprey_text absl::check utf8proc::utf8proc)
   osprey_target_options(osprey_analyzer_fuzzer)
   target_link_options(osprey_analyzer_fuzzer PRIVATE -fsanitize=fuzzer)
+  add_executable(osprey_block_fuzzer fuzz/block_fuzzer.cc)
+  target_link_libraries(osprey_block_fuzzer PRIVATE osprey_store absl::check)
+  osprey_target_options(osprey_block_fuzzer)
+  target_link_options(osprey_block_fuzzer PRIVATE -fsanitize=fuzzer)
+  add_executable(osprey_table_fuzzer fuzz/table_fuzzer.cc)
+  target_link_libraries(osprey_table_fuzzer PRIVATE osprey_store absl::check)
+  osprey_target_options(osprey_table_fuzzer)
+  target_link_options(osprey_table_fuzzer PRIVATE -fsanitize=fuzzer)
+  add_executable(osprey_log_fuzzer fuzz/log_fuzzer.cc)
+  target_link_libraries(osprey_log_fuzzer PRIVATE osprey_store absl::check)
+  osprey_target_options(osprey_log_fuzzer)
+  target_link_options(osprey_log_fuzzer PRIVATE -fsanitize=fuzzer)
 endif()
 
 add_executable(osprey_store_test tests/store/env_test.cc tests/store/fault_injection_env_test.cc
@@ -99,7 +119,10 @@ add_executable(osprey_store_test tests/store/env_test.cc tests/store/fault_injec
                                  tests/store/block_test.cc tests/store/bloom_test.cc
                                  tests/store/table_test.cc tests/store/block_cache_test.cc
                                  tests/store/merging_iterator_test.cc tests/store/version_edit_test.cc
-                                 tests/store/version_set_test.cc tests/store/db_test.cc)
+                                 tests/store/version_set_test.cc tests/store/db_test.cc
+                                 tests/store/compaction_test.cc tests/store/snapshot_test.cc
+                                 tests/store/crash_test.cc tests/store/model_test.cc
+                                 tests/store/corruption_test.cc tests/store/level_iterator_test.cc)
 target_link_libraries(osprey_store_test PRIVATE osprey_store GTest::gmock GTest::gtest_main)
 osprey_target_options(osprey_store_test)
 gtest_discover_tests(osprey_store_test)

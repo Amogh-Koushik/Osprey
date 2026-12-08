@@ -1,26 +1,32 @@
 #ifndef OSPREY_STORE_DB_H_
 #define OSPREY_STORE_DB_H_
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <list>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include "absl/base/thread_annotations.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/synchronization/mutex.h"
 #include "osprey/store/block_cache.h"
+#include "osprey/store/compaction.h"
 #include "osprey/store/dbformat.h"
 #include "osprey/store/env.h"
 #include "osprey/store/iterator.h"
 #include "osprey/store/log_writer.h"
 #include "osprey/store/memtable.h"
 #include "osprey/store/options.h"
+#include "osprey/store/snapshot.h"
 #include "osprey/store/table_cache.h"
 #include "osprey/store/version_edit.h"
 #include "osprey/store/version_set.h"
@@ -58,7 +64,21 @@ class Db {
   [[nodiscard]] absl::StatusOr<std::string> Get(const ReadOptions& options, std::string_view key);
   // Over user keys, at the state when it was created; later writes are not seen.
   [[nodiscard]] std::unique_ptr<InternalIterator> NewIterator(const ReadOptions& options);
+  // The current state, kept readable until released. Must be released before the Db is destroyed.
+  [[nodiscard]] const Snapshot* GetSnapshot();
+  void ReleaseSnapshot(const Snapshot* snapshot);
+  // Writes a copy of the database into `dir` that opens as a database of its own: tables are
+  // hard-linked, logs copied, and a new manifest written. AlreadyExists if `dir` holds one.
+  [[nodiscard]] absl::Status Checkpoint(const std::string& dir);
+
   [[nodiscard]] int NumFilesAtLevel(int level);
+  [[nodiscard]] uint64_t BytesAtLevel(int level);
+  // Blocks until no flush or compaction is pending, then returns the background error if any.
+  [[nodiscard]] absl::Status WaitForIdle();
+  // Total time writers spent slowed down or stopped by level 0, in microseconds.
+  [[nodiscard]] int64_t StallMicros();
+  // Bytes of uncompressed blocks held by the block cache.
+  [[nodiscard]] size_t BlockCacheBytes() const { return block_cache_.Usage(); }
 
  private:
   struct Writer;
@@ -73,6 +93,8 @@ class Db {
   Db(const DbOptions& options, std::string dir);
 
   [[nodiscard]] absl::Status Recover() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
+  // DataLoss unless every table the current version names exists with its recorded size.
+  [[nodiscard]] absl::Status CheckTablesPresent() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
   [[nodiscard]] absl::Status ReplayLog(uint64_t number, bool is_last, VersionEdit& edit,
                                        std::shared_ptr<MemTable>& mem, SequenceNumber& max_sequence)
       ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
@@ -89,9 +111,32 @@ class Db {
 
   void BackgroundLoop() ABSL_LOCKS_EXCLUDED(mutex_);
   [[nodiscard]] absl::Status FlushImmutable() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
+  [[nodiscard]] bool HasBackgroundWork() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
+  // Runs `compaction` with the mutex released while merging, then installs the result.
+  [[nodiscard]] absl::Status RunCompaction(const Compaction& compaction)
+      ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
+  // Merges the inputs into new tables; called without the mutex.
+  [[nodiscard]] absl::StatusOr<std::vector<FileMetaData>> MergeInputs(
+      const Compaction& compaction, SequenceNumber smallest_snapshot,
+      const std::shared_ptr<const Version>& base) ABSL_LOCKS_EXCLUDED(mutex_);
+  [[nodiscard]] absl::StatusOr<std::unique_ptr<InternalIterator>> OpenCompactionInputs(
+      const Compaction& compaction);
+  [[nodiscard]] absl::Status CopyLiveEntries(InternalIterator& merged, VersionFilter& filter,
+                                             CompactionOutputs& outputs)
+      ABSL_LOCKS_EXCLUDED(mutex_);
+  // Flushes a waiting memtable from inside a long compaction, so writers are not stalled by it.
+  [[nodiscard]] absl::Status FlushIfWaiting() ABSL_LOCKS_EXCLUDED(mutex_);
+  [[nodiscard]] uint64_t NewOutputNumber() ABSL_LOCKS_EXCLUDED(mutex_);
   void RemoveObsoleteFiles() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
+  // Links, copies and the manifest for Checkpoint; runs while file deletion is held off.
+  [[nodiscard]] absl::Status WriteCheckpoint(const std::string& dir, VersionEdit edit,
+                                             const std::vector<uint64_t>& logs)
+      ABSL_LOCKS_EXCLUDED(mutex_);
 
-  [[nodiscard]] ReadState CurrentReadState() ABSL_LOCKS_EXCLUDED(mutex_);
+  [[nodiscard]] ReadState CurrentReadState(const ReadOptions& options) ABSL_LOCKS_EXCLUDED(mutex_);
+  // The oldest sequence any reader may still read at; compaction keeps what it needs.
+  [[nodiscard]] SequenceNumber SmallestSnapshot() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
+  [[nodiscard]] absl::StatusOr<std::shared_ptr<const Table>> OpenTable(const FileMetaData& file);
   [[nodiscard]] absl::StatusOr<std::optional<MemTable::Lookup>> GetFromTable(
       const FileMetaData& file, std::string_view key, SequenceNumber snapshot,
       const ReadOptions& options);
@@ -105,7 +150,8 @@ class Db {
 
   absl::Mutex mutex_;
   absl::CondVar work_cv_;
-  absl::CondVar flush_done_cv_;
+  // Signalled after each flush or compaction, for stalled writers and WaitForIdle.
+  absl::CondVar background_done_cv_;
   VersionSet versions_ ABSL_GUARDED_BY(mutex_);
   // Replaced only by the leader of a write group, which also inserts into it without the mutex.
   std::shared_ptr<MemTable> mem_ ABSL_GUARDED_BY(mutex_);
@@ -114,12 +160,21 @@ class Db {
   std::unique_ptr<LogWriter> log_ ABSL_GUARDED_BY(mutex_);
   uint64_t log_number_ ABSL_GUARDED_BY(mutex_) = 0;
   std::deque<Writer*> writers_ ABSL_GUARDED_BY(mutex_);
+  // Sequences of live snapshots, oldest first.
+  std::list<SequenceNumber> snapshots_ ABSL_GUARDED_BY(mutex_);
   WriteBatch group_batch_ ABSL_GUARDED_BY(mutex_);
   // Table numbers being written, which RemoveObsoleteFiles must keep.
   std::set<uint64_t> pending_outputs_ ABSL_GUARDED_BY(mutex_);
+  // While positive, RemoveObsoleteFiles deletes nothing, so a checkpoint's sources stay put.
+  int file_deletion_holds_ ABSL_GUARDED_BY(mutex_) = 0;
+  // Set when a cleanup had to keep tables that only older versions, still held by readers, name.
+  bool cleanup_deferred_ ABSL_GUARDED_BY(mutex_) = false;
   // Set when a log write or flush fails; every later write returns it.
   absl::Status background_error_ ABSL_GUARDED_BY(mutex_);
-  bool shutting_down_ ABSL_GUARDED_BY(mutex_) = false;
+  // Set under the mutex; read without it by a running compaction.
+  std::atomic<bool> shutting_down_ = false;
+  std::atomic<bool> has_imm_ = false;
+  int64_t stall_micros_ ABSL_GUARDED_BY(mutex_) = 0;
   std::thread background_thread_;
 };
 

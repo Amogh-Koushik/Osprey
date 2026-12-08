@@ -78,7 +78,9 @@ class TableTest : public testing::Test {
   }
 
   MemEnv env_;
-  BlockCache cache_{size_t{1} << 20, 16};
+  // Far larger than any test table: blocks hash to shards differently in each process, so with a
+  // tight cache one shard can overflow and evict, which made the miss count vary between runs.
+  BlockCache cache_{size_t{16} << 20, 16};
   uint64_t next_file_number_ = 1;
 };
 

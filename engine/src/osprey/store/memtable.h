@@ -39,6 +39,7 @@ class MemTable {
   // has none.
   [[nodiscard]] std::optional<Lookup> Get(std::string_view user_key, SequenceNumber snapshot) const;
   [[nodiscard]] size_t ApproximateMemoryUsage() const { return arena_.MemoryUsage(); }
+  [[nodiscard]] bool Empty() const;
 
   // Starts at the first entry.
   class Iterator {

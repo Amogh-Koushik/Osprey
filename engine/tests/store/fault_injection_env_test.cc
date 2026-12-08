@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "osprey/store/env.h"
@@ -93,6 +94,21 @@ TEST_F(FaultInjectionEnvTest, FilesOpenBeforeACrashRejectFurtherWrites) {
   env_.SimulateCrash();
   EXPECT_FALSE(file->Append("after").ok());
   EXPECT_FALSE(file->Sync().ok());
+}
+
+TEST_F(FaultInjectionEnvTest, NothingChangesOnDiskBetweenACrashAndTheReboot) {
+  std::unique_ptr<WritableFile> file = Create("/db/kept");
+  ASSERT_TRUE(file->Sync().ok());
+  ASSERT_TRUE(env_.SyncDir("/db").ok());
+  env_.SimulateCrash();
+  EXPECT_EQ(env_.NewWritableFile("/db/new").status().code(), absl::StatusCode::kUnavailable);
+  EXPECT_EQ(env_.RemoveFile("/db/kept").code(), absl::StatusCode::kUnavailable);
+  EXPECT_EQ(env_.RenameFile("/db/kept", "/db/moved").code(), absl::StatusCode::kUnavailable);
+  EXPECT_EQ(env_.SyncDir("/db").code(), absl::StatusCode::kUnavailable);
+  EXPECT_TRUE(env_.FileExists("/db/kept"));
+  env_.Reboot();
+  EXPECT_TRUE(env_.NewWritableFile("/db/new").ok());
+  EXPECT_TRUE(env_.RemoveFile("/db/kept").ok());
 }
 
 }  // namespace

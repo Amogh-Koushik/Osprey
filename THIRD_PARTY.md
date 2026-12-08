@@ -6,9 +6,11 @@ Osprey is licensed under Apache-2.0. It uses the following software, each under 
 
 | Component | Version | Licence | Use |
 | --- | --- | --- | --- |
-| [Abseil](https://github.com/abseil/abseil-cpp) | 20260107.1 | Apache-2.0 | `absl::Status`, `absl::StatusOr` |
+| [Abseil](https://github.com/abseil/abseil-cpp) | 20260107.1 | Apache-2.0 | status types, hash containers, mutexes, CRC32C, flags in benchmarks |
 | [utf8proc](https://github.com/JuliaStrings/utf8proc) | 2.12.0 | MIT | Unicode normalization, case folding and categories in the analyzer |
 | [Snowball libstemmer](https://snowballstem.org) | 3.0.1 (vcpkg port 2025.3.0.1) | BSD-3-Clause | English (Porter2) stemming |
+| [zstd](https://github.com/facebook/zstd) | 1.5.7 | BSD-3-Clause (dual-licensed with GPL-2.0; used under BSD) | store block compression |
+| [xxHash](https://github.com/Cyan4973/xxHash) | 0.8.4 | BSD-2-Clause | Bloom filter hashing |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | BSD-3-Clause | unit tests only |
 | [Google Benchmark](https://github.com/google/benchmark) | 1.9.5 | Apache-2.0 | benchmarks only |
 

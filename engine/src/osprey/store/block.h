@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -102,10 +103,13 @@ bool BlockIterator<Comparator>::ParseNextEntry() {
     return false;
   }
   std::string_view input = entries_.substr(next_);
-  const absl::StatusOr<uint64_t> shared = ConsumeVarint64(input);
-  const absl::StatusOr<uint64_t> unshared = shared.ok() ? ConsumeVarint64(input) : shared;
-  const absl::StatusOr<uint64_t> value_size = unshared.ok() ? ConsumeVarint64(input) : unshared;
-  if (!value_size.ok() || *shared > key_.size() || *unshared > input.size() ||
+  // The hot loop of every read, so the Status-free decoder: most of these are one byte.
+  const std::optional<uint64_t> shared = TryConsumeVarint64(input);
+  const std::optional<uint64_t> unshared =
+      shared.has_value() ? TryConsumeVarint64(input) : std::nullopt;
+  const std::optional<uint64_t> value_size =
+      unshared.has_value() ? TryConsumeVarint64(input) : std::nullopt;
+  if (!value_size.has_value() || *shared > key_.size() || *unshared > input.size() ||
       *value_size > input.size() - *unshared) {
     Corrupt();
     return false;

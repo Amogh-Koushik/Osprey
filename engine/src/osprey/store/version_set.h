@@ -57,6 +57,9 @@ class VersionSet {
   [[nodiscard]] const std::string& CompactPointer(int level) const {
     return compact_pointers_[level];
   }
+  // One edit that rebuilds the current state from nothing: every file and every counter. A new
+  // manifest starts with it, and so does a checkpoint's.
+  [[nodiscard]] VersionEdit SnapshotEdit() const;
   // Table files named by any version still in use, including the current one.
   [[nodiscard]] std::set<uint64_t> LiveFiles();
 

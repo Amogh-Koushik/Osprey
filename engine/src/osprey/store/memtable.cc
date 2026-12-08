@@ -20,8 +20,9 @@ namespace {
 // bytes, which bounds how far the decoder may look.
 std::string_view LengthPrefixedAt(const char* data, const char** end) {
   std::string_view input(data, kMaxVarint64Bytes);
-  const absl::StatusOr<uint64_t> length = ConsumeVarint64(input);
-  CHECK_OK(length.status());
+  // Compared millions of times per second, so the Status-free decoder.
+  const std::optional<uint64_t> length = TryConsumeVarint64(input);
+  CHECK(length.has_value());
   const char* bytes = input.data();
   *end = bytes + *length;
   return {bytes, static_cast<size_t>(*length)};
@@ -86,6 +87,8 @@ std::optional<MemTable::Lookup> MemTable::Get(std::string_view user_key,
   }
   return Lookup{.deleted = false, .value = std::string(EntryValue(it.CurrentKey()))};
 }
+
+bool MemTable::Empty() const { return !Iterator(this).Valid(); }
 
 void MemTable::Iterator::Seek(std::string_view internal_key) {
   seek_entry_.clear();

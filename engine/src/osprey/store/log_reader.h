@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "absl/status/statusor.h"
 #include "osprey/store/env.h"
@@ -26,13 +27,20 @@ class LogReader {
   [[nodiscard]] uint64_t ValidEndOffset() const { return valid_end_; }
   // Whether reading stopped at damaged or incomplete bytes rather than a clean end of file.
   [[nodiscard]] bool TailWasTorn() const { return torn_; }
+  // Whether reading stopped at bytes that fail their checks, as opposed to a file that ends inside
+  // a record or continues with only zero bytes (what a crash leaves). A crash cannot produce
+  // damage, so for files synced record by record it means corruption.
+  [[nodiscard]] bool FoundDamage() const { return damaged_; }
 
  private:
   absl::StatusOr<size_t> ReadExactly(size_t n, char* out);
+  // True if `seen` and every byte after it in the file are zero.
+  absl::StatusOr<bool> RestIsZero(std::string_view seen);
 
   std::unique_ptr<SequentialFile> file_;
   uint64_t valid_end_ = 0;
   bool torn_ = false;
+  bool damaged_ = false;
   bool finished_ = false;
 };
 

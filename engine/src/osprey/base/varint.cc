@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -33,7 +34,9 @@ size_t Varint64Length(uint64_t value) {
   return significant_bits == 0 ? 1 : (significant_bits + kPayloadBits - 1) / kPayloadBits;
 }
 
-absl::StatusOr<uint64_t> ConsumeVarint64(std::string_view& input) {
+namespace varint_internal {
+
+std::optional<uint64_t> TryConsumeMultiByte(std::string_view& input) {
   uint64_t value = 0;
   const size_t limit = std::min(input.size(), kMaxVarint64Bytes);
   for (size_t i = 0; i < limit; ++i) {
@@ -41,12 +44,28 @@ absl::StatusOr<uint64_t> ConsumeVarint64(std::string_view& input) {
     const uint64_t payload = byte & kPayloadMask;
     // The tenth byte lands at bit 63, so only its lowest payload bit fits in a uint64_t.
     if (i == kMaxVarint64Bytes - 1 && payload > 1) {
-      return absl::DataLossError("varint overflows 64 bits");
+      return std::nullopt;
     }
     value |= payload << (kPayloadBits * i);
     if ((byte & kContinuationBit) == 0) {
       input.remove_prefix(i + 1);
       return value;
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace varint_internal
+
+absl::StatusOr<uint64_t> ConsumeVarint64(std::string_view& input) {
+  if (const std::optional<uint64_t> value = TryConsumeVarint64(input); value.has_value()) {
+    return *value;
+  }
+  // Say why, for the error message; the decode has already failed.
+  const size_t limit = std::min(input.size(), kMaxVarint64Bytes);
+  for (size_t i = 0; i < limit; ++i) {
+    if (i == kMaxVarint64Bytes - 1 && (static_cast<uint8_t>(input[i]) & kPayloadMask) > 1) {
+      return absl::DataLossError("varint overflows 64 bits");
     }
   }
   if (input.size() >= kMaxVarint64Bytes) {

@@ -106,6 +106,30 @@ TEST_F(VersionSetTest, EveryAcknowledgedEditSurvivesACrash) {
   EXPECT_EQ(present, acknowledged);
 }
 
+TEST_F(VersionSetTest, ADamagedEditInTheMiddleOfTheManifestFailsRecovery) {
+  uint64_t manifest = 0;
+  {
+    VersionSet versions("/db", &env_);
+    ASSERT_TRUE(versions.Recover(true).ok());
+    for (int i = 0; i < 5; ++i) {
+      VersionEdit edit;
+      edit.new_files.emplace_back(1, File(versions.NewFileNumber(), "k" + std::to_string(i),
+                                          "k" + std::to_string(i) + "z"));
+      ASSERT_TRUE(versions.LogAndApply(edit).ok());
+    }
+    manifest = versions.ManifestNumber();
+  }
+  // Flip a byte a third of the way in: inside an early edit, with complete edits after it.
+  const std::string path = ManifestFileName("/db", manifest);
+  const uint64_t size = *base_.GetFileSize(path);
+  std::string bytes(size, '\0');
+  bytes = std::string(*(*base_.NewRandomAccessFile(path))->Read(0, size, bytes.data()));
+  bytes[size / 3] ^= 0x10;
+  ASSERT_TRUE((*base_.NewWritableFile(path))->Append(bytes).ok());
+  VersionSet recovered("/db", &env_);
+  EXPECT_EQ(recovered.Recover(false).code(), absl::StatusCode::kDataLoss);
+}
+
 TEST_F(VersionSetTest, LiveFilesIncludeThoseOfOlderVersionsStillInUse) {
   VersionSet versions("/db", &env_);
   ASSERT_TRUE(versions.Recover(true).ok());

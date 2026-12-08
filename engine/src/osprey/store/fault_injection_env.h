@@ -48,13 +48,19 @@ class FaultInjectionEnv : public Env {
   absl::StatusOr<std::unique_ptr<FileLock>> LockFile(const std::string& path) override;
 
   // Discards everything not yet durable. Writable files opened before the crash reject further
-  // calls, like file descriptors of a process that died.
+  // calls, like file descriptors of a process that died, and until Reboot every call that would
+  // change the disk fails with Unavailable, so threads of the dead process cannot touch it.
   void SimulateCrash() ABSL_LOCKS_EXCLUDED(mutex_);
+  void Reboot() ABSL_LOCKS_EXCLUDED(mutex_);
 
   // Called by the writable files this Env hands out.
   [[nodiscard]] bool IsCurrent(uint64_t generation) ABSL_LOCKS_EXCLUDED(mutex_);
   void RecordSync(const std::string& path) ABSL_LOCKS_EXCLUDED(mutex_);
 
+ private:
+  [[nodiscard]] absl::Status RefuseIfCrashed() ABSL_LOCKS_EXCLUDED(mutex_);
+
+ public:
  private:
   // A namespace change not yet made durable, with what is needed to reverse it.
   struct PendingChange {
@@ -76,6 +82,7 @@ class FaultInjectionEnv : public Env {
   Env* base_;
   absl::Mutex mutex_;
   uint64_t generation_ ABSL_GUARDED_BY(mutex_) = 0;
+  bool crashed_ ABSL_GUARDED_BY(mutex_) = false;
   // Durable length of every file written through this Env.
   absl::flat_hash_map<std::string, uint64_t> synced_sizes_ ABSL_GUARDED_BY(mutex_);
   absl::flat_hash_set<std::string> unsynced_creations_ ABSL_GUARDED_BY(mutex_);

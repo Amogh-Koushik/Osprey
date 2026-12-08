@@ -120,8 +120,7 @@ absl::Status VersionSet::StartManifest() {
   }
   auto writer = std::make_unique<LogWriter>(*std::move(file));
   std::string record;
-  SnapshotEdit(*current_, log_number_, next_file_number_, last_sequence_, compact_pointers_)
-      .EncodeTo(record);
+  SnapshotEdit().EncodeTo(record);
   if (absl::Status status = writer->AddRecord(record); !status.ok()) {
     return status;
   }
@@ -227,6 +226,12 @@ absl::Status VersionSet::Recover(bool create_if_missing) {
     }
     any = true;
   }
+  // Every edit is synced before it is used, so a crash can only cut the last one short. Anything
+  // else means later edits would be dropped, and with them the files they name.
+  if (reader.FoundDamage()) {
+    return absl::DataLossError(absl::StrCat(ManifestFileName(dir_, number),
+                                            ": damaged edit at offset ", reader.ValidEndOffset()));
+  }
   if (!any) {
     return absl::DataLossError("manifest holds no complete edit");
   }
@@ -240,6 +245,11 @@ absl::Status VersionSet::Recover(bool create_if_missing) {
   // The next LogAndApply starts a fresh manifest, which replaces this one.
   manifest_.reset();
   return absl::OkStatus();
+}
+
+VersionEdit VersionSet::SnapshotEdit() const {
+  return osprey::store::SnapshotEdit(*current_, log_number_, next_file_number_, last_sequence_,
+                                     compact_pointers_);
 }
 
 std::set<uint64_t> VersionSet::LiveFiles() {
