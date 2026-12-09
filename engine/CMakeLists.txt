@@ -7,8 +7,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(OSPREY_SANITIZERS "" CACHE STRING "Comma-separated -fsanitize= list for our targets, empty for none")
 option(OSPREY_BUILD_FUZZERS "Build libFuzzer targets; requires Clang" OFF)
+option(OSPREY_BUILD_PYTHON "Build the Python module for the store" OFF)
 option(OSPREY_BUILD_LEVELDB_BENCH "Build the benchmark that compares against LevelDB" OFF)
 option(OSPREY_BUILD_IO_BENCH "Build the read-path benchmark that includes io_uring" OFF)
+if(OSPREY_BUILD_PYTHON)
+  # The module is a shared library, so the static libraries linked into it must be PIC.
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 
 find_package(absl CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
@@ -133,6 +138,19 @@ add_executable(osprey_compression_benchmark bench/compression_benchmark.cc)
 target_link_libraries(osprey_compression_benchmark PRIVATE osprey_store absl::check lz4::lz4 zstd::libzstd
                       benchmark::benchmark_main)
 osprey_target_options(osprey_compression_benchmark)
+
+if(OSPREY_BUILD_PYTHON)
+  find_package(Python 3.14 EXACT COMPONENTS Interpreter Development.Module REQUIRED)
+  find_package(pybind11 CONFIG REQUIRED)
+  pybind11_add_module(_store python/store_module.cc)
+  target_link_libraries(_store PRIVATE osprey_store)
+  # pybind11 reports errors with C++ exceptions, so this one target is built with them; the
+  # binding code itself never throws and returns statuses instead.
+  target_compile_options(_store PRIVATE -Wall -Wextra -Wpedantic -Werror -fexceptions)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(_store PRIVATE -Wno-nullability-extension)
+  endif()
+endif()
 
 add_executable(osprey_db_bench bench/db_bench.cc bench/osprey_store.cc bench/engines_osprey.cc)
 target_link_libraries(osprey_db_bench PRIVATE osprey_store absl::check absl::flags absl::flags_parse

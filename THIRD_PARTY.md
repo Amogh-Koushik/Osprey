@@ -14,6 +14,7 @@ Osprey is licensed under Apache-2.0. It uses the following software, each under 
 | [LZ4](https://github.com/lz4/lz4) | 1.10.0 | BSD-2-Clause | compression benchmark only |
 | [LevelDB](https://github.com/google/leveldb) | 2026-03-11 (commit 7ee830d) | BSD-3-Clause | comparison benchmark only, built with the `release-leveldb` preset |
 | [Snappy](https://github.com/google/snappy) | 1.2.2 | BSD-3-Clause | LevelDB's compression in the comparison benchmark |
+| [pybind11](https://github.com/pybind/pybind11) | 3.1.0 | BSD-3-Clause | the store's and the index's Python modules |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | BSD-3-Clause | unit tests only |
 | [Google Benchmark](https://github.com/google/benchmark) | 1.9.5 | Apache-2.0 | benchmarks only |
 

@@ -14,7 +14,7 @@ COMPOSE := docker compose --env-file .env --file deploy/compose.yaml --profile d
 CLANG_FORMAT := clang-format-21
 CPP_SOURCES := git ls-files --cached --others --exclude-standard -- 'engine/*.cc' 'engine/*.h'
 
-.PHONY: setup build test lint fmt up down corpus eval-sets popularity
+.PHONY: setup build store-ext test lint fmt up down corpus eval-sets popularity
 
 setup: .env
 	uv sync --locked
@@ -29,7 +29,15 @@ build:
 	cd engine && cmake --build --preset $(PRESET)
 	npm --prefix web run build
 
-test:
+# The store's Python module, built against the project's own interpreter and copied into its
+# package so `import osprey.store` finds it.
+store-ext:
+	cd engine && cmake --preset python -DPython_EXECUTABLE=$(CURDIR)/.venv/bin/python \
+		-Dpybind11_DIR="$$($(CURDIR)/.venv/bin/python -m pybind11 --cmakedir)"
+	cd engine && cmake --build --preset python --target _store
+	cp build/python/_store.*.so src/osprey/store/
+
+test: store-ext
 	cd engine && ctest --preset $(PRESET)
 	uv run pytest
 	npm --prefix web test

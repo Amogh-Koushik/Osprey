@@ -59,6 +59,13 @@
       }
     },
     {
+      "name": "python",
+      "inherits": "release",
+      "cacheVariables": {
+        "OSPREY_BUILD_PYTHON": "ON"
+      }
+    },
+    {
       "name": "fuzz",
       "inherits": "clang",
       "cacheVariables": {
@@ -107,6 +114,10 @@
     {
       "name": "release-leveldb",
       "configurePreset": "release-leveldb"
+    },
+    {
+      "name": "python",
+      "configurePreset": "python"
     },
     {
       "name": "fuzz",

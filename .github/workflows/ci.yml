@@ -65,12 +65,35 @@ jobs:
 
   python:
     runs-on: ubuntu-26.04
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/../vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/../vcpkg-archives
+      CCACHE_DIR: ${{ github.workspace }}/../ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
       - run: uv sync --locked
+      # The tests import the engine's Python modules, built from the engine with the same
+      # pinned vcpkg as the C++ jobs.
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install --yes ccache
+      - name: Fetch vcpkg at the pinned commit
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --quiet "$VCPKG_COMMIT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE" "$CCACHE_DIR"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+            ${{ env.CCACHE_DIR }}
+          key: python-${{ env.VCPKG_COMMIT }}-${{ hashFiles('engine/vcpkg.json') }}-${{ github.sha }}
+          restore-keys: python-${{ env.VCPKG_COMMIT }}-${{ hashFiles('engine/vcpkg.json') }}-
+      - name: Build the Python modules
+        run: make store-ext
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
