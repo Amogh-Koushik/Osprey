@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package osprey.v1;
+
+// Length statistics of one field. Local totals describe this segment; global totals describe the
+// whole collection the segment was built for and are what BM25 uses.
+message FieldStats {
+  string name = 1;
+  uint64 local_total_length = 2;
+  uint64 global_total_length = 3;
+}
+
+message SegmentFile {
+  string name = 1;
+  uint64 size = 2;
+  fixed32 crc32c = 3;
+}
+
+// The contents of a segment's meta.pb. A reader checks the format and analyzer versions before
+// anything else, then every other file's size and checksum.
+message SegmentMeta {
+  uint32 format_version = 1;
+  string segment_id = 2;
+  uint32 analyzer_version = 3;
+  uint32 document_count = 4;
+  repeated FieldStats fields = 5;
+  string global_stats_id = 6;
+  uint64 global_document_count = 7;
+  // The BM25 parameters the block maxima were computed with; queries must score with the same.
+  float bm25_k1 = 8;
+  float bm25_b = 9;
+  repeated SegmentFile files = 10;
+}
+
+// The contents of an index directory's index.pb, written after every shard's segment is
+// complete, so a directory without it is an unfinished build.
+message IndexManifest {
+  string index_id = 1;
+  uint64 document_count = 2;
+  // Shard directories relative to the index directory, in shard order.
+  repeated string shards = 3;
+}
