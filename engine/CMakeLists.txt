@@ -191,7 +191,8 @@ endif()
 
 # Messages shared by the engine and the Python services. Generated code is compiled without our
 # warning flags, since its style is protoc's and not ours.
-add_library(osprey_proto ${CMAKE_CURRENT_SOURCE_DIR}/../proto/osprey/v1/segment.proto)
+add_library(osprey_proto ${CMAKE_CURRENT_SOURCE_DIR}/../proto/osprey/v1/segment.proto
+                         ${CMAKE_CURRENT_SOURCE_DIR}/../proto/ciff/ciff.proto)
 target_link_libraries(osprey_proto PUBLIC protobuf::libprotobuf)
 osprey_sanitizer_options(osprey_proto)
 protobuf_generate(TARGET osprey_proto IMPORT_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/../proto
@@ -199,12 +200,14 @@ protobuf_generate(TARGET osprey_proto IMPORT_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/..
 target_include_directories(osprey_proto SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/proto)
 
 add_library(osprey_index src/osprey/index/bitpack.cc src/osprey/index/postings.cc
+                         src/osprey/index/ciff.cc
                          src/osprey/index/bm25.cc
                          src/osprey/index/dictionary.cc
                          src/osprey/index/block_source.cc
                          src/osprey/index/stored.cc
                          src/osprey/index/segment_builder.cc src/osprey/index/segment.cc
-                         src/osprey/index/postings_buffer.cc src/osprey/index/segment_writer.cc)
+                         src/osprey/index/postings_buffer.cc src/osprey/index/segment_writer.cc
+                         src/osprey/index/shard_builder.cc src/osprey/index/index_builder.cc)
 target_include_directories(osprey_index PUBLIC src)
 target_link_libraries(osprey_index PUBLIC osprey_base osprey_store osprey_text osprey_proto absl::flat_hash_map
                       absl::status absl::statusor
@@ -217,10 +220,18 @@ add_executable(osprey_index_test tests/index/bitpack_test.cc tests/index/posting
                                  tests/index/dictionary_test.cc
                                  tests/index/block_source_test.cc
                                  tests/index/stored_test.cc
-                                 tests/index/segment_test.cc)
+                                 tests/index/segment_test.cc
+                                 tests/index/shard_builder_test.cc
+                                 tests/index/ciff_test.cc)
 target_link_libraries(osprey_index_test PRIVATE osprey_index GTest::gmock GTest::gtest_main)
 osprey_target_options(osprey_index_test)
 gtest_discover_tests(osprey_index_test)
+
+add_executable(osprey_index_tool tools/osprey_index.cc)
+set_target_properties(osprey_index_tool PROPERTIES OUTPUT_NAME osprey_index)
+target_link_libraries(osprey_index_tool PRIVATE osprey_index osprey_store absl::status absl::statusor
+                      absl::strings)
+osprey_target_options(osprey_index_tool)
 
 # mmap, pread and io_uring compared on random reads; liburing is fetched only with the io-bench
 # vcpkg feature and installs a library and a header but no CMake package.

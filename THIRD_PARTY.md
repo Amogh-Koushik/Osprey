@@ -19,6 +19,12 @@ Osprey is licensed under Apache-2.0. It uses the following software, each under 
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | BSD-3-Clause | unit tests only |
 | [Google Benchmark](https://github.com/google/benchmark) | 1.9.5 | Apache-2.0 | benchmarks only |
 
+## Formats
+
+| Component | Version | Licence | Use |
+| --- | --- | --- | --- |
+| [CIFF](https://github.com/osirrc/ciff) (Common Index File Format) schema | version 1 | Apache-2.0 | `proto/ciff/ciff.proto` follows its message and field definitions so exported indexes load into other engines |
+
 ## Python libraries
 
 | Component | Version | Licence | Use |

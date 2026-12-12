@@ -1,0 +1,36 @@
+// The Common Index File Format (https://github.com/osirrc/ciff, Apache-2.0): a file of
+// length-delimited messages, one Header, then num_postings_lists PostingsList, then num_docs
+// DocRecord. Field numbers and types follow the upstream schema, so files are interchangeable.
+syntax = "proto3";
+
+package io.osirrc.ciff;
+
+message Header {
+  int32 version = 1;
+  int32 num_postings_lists = 2;
+  int32 num_docs = 3;
+  int32 total_postings_lists = 4;
+  int32 total_docs = 5;
+  int64 total_terms_in_collection = 6;
+  double average_doclength = 7;
+  string description = 8;
+}
+
+message Posting {
+  // The gap from the previous posting's docid; the first posting stores its docid.
+  int32 docid = 1;
+  int32 tf = 2;
+}
+
+message PostingsList {
+  string term = 1;
+  int64 df = 2;
+  int64 cf = 3;
+  repeated Posting postings = 4;
+}
+
+message DocRecord {
+  int32 docid = 1;
+  string collection_docid = 2;
+  int32 doclength = 3;
+}

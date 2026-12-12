@@ -44,7 +44,7 @@ test: store-ext
 
 lint:
 	$(CPP_SOURCES) | xargs $(CLANG_FORMAT) --dry-run --Werror
-	run-clang-tidy-21 -quiet -p build/$(PRESET) 'engine/(src|tests)/'
+	run-clang-tidy-21 -quiet -p build/$(PRESET) 'engine/(src|tests|tools)/'
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
